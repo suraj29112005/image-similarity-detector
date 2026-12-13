@@ -16,9 +16,6 @@ from fastapi import Query
 from backend.analyzer import list_cloudinary_history
 
 
-@app.get("/api/history")
-def api_history(max_results: int = Query(default=100, ge=1, le=500)):
-    return list_cloudinary_history(prefix="simimg_studio", max_results=max_results)
 
 
 load_dotenv()
@@ -243,3 +240,10 @@ def api_serve_file(session_id: str, stored_name: str) -> Response:
         return RedirectResponse(url=matched.cloud_url)
 
     raise HTTPException(status_code=404, detail="File not found.")
+@app.get("/api/history")
+def api_history(max_results: int = 100):
+    from backend.analyzer import list_cloudinary_history
+
+    clamped = max(1, min(max_results, 500))
+    return list_cloudinary_history(prefix="simimg_studio", max_results=clamped)
+
