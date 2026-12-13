@@ -6,3 +6,4 @@ imagehash
 numpy
 opencv-python-headless
 python-dotenv
+cloudinary
