@@ -100,18 +100,34 @@ def sync_cloudinary_to_db(
     import cloudinary.api
 
     try:
-        res = cloudinary.api.resources(
-            type="upload",
-            prefix=prefix,
-            max_results=max_results,
-        )
-        items = res.get("resources", [])
-        if not items and prefix:
-            fallback = cloudinary.api.resources(
+        try:
+            res = cloudinary.api.resources(
                 type="upload",
+                prefix=prefix,
+                max_results=max_results,
+                timeout=8,
+            )
+            items = res.get("resources", [])
+            if not items and prefix:
+                fallback = cloudinary.api.resources(
+                    type="upload",
+                    max_results=max_results,
+                    timeout=8,
+                )
+                items = fallback.get("resources", [])
+        except TypeError:
+            res = cloudinary.api.resources(
+                type="upload",
+                prefix=prefix,
                 max_results=max_results,
             )
-            items = fallback.get("resources", [])
+            items = res.get("resources", [])
+            if not items and prefix:
+                fallback = cloudinary.api.resources(
+                    type="upload",
+                    max_results=max_results,
+                )
+                items = fallback.get("resources", [])
     except Exception as exc:
         return {
             "cloudinary_enabled": True,
