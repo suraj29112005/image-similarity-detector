@@ -237,18 +237,50 @@ def api_export(session_id: str = Query(...), fmt: Literal["json", "csv"] = Query
 
 @app.get("/api/files/{session_id}/{stored_name}")
 def api_serve_file(session_id: str, stored_name: str) -> Response:
-    session = _get_session(session_id)
     safe = Path(stored_name).name
-    target = (session.temp_dir / safe).resolve()
-    if safe != stored_name or not str(target).startswith(str(session.temp_dir.resolve())):
+    if safe != stored_name:
         raise HTTPException(status_code=404, detail="File not found.")
-    if target.is_file():
-        return FileResponse(target)
 
-    stem = Path(safe).stem
-    matched = next((r for r in session.records if r.image_id == stem and r.cloud_url), None)
-    if matched and matched.cloud_url:
-        return RedirectResponse(url=matched.cloud_url)
+    try:
+        session = _get_session(session_id)
+        target = (session.temp_dir / safe).resolve()
+        if str(target).startswith(str(session.temp_dir.resolve())) and target.is_file():
+            return FileResponse(target)
+
+        stem = Path(safe).stem
+        matched = next((r for r in session.records if r.image_id == stem and r.cloud_url), None)
+        if matched and matched.cloud_url:
+            return RedirectResponse(url=matched.cloud_url)
+    except Exception:
+        pass
+
+    try:
+        import json
+        from backend.db import DEFAULT_DB_PATH, _get_conn
+        stem = Path(safe).stem
+        with _get_conn(DEFAULT_DB_PATH) as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM sessions_history WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        if row and row[0]:
+            payload = json.loads(row[0]) if isinstance(row[0], str) else {}
+            imgs = payload.get("images") if isinstance(payload, dict) else []
+            if isinstance(imgs, list):
+                for img in imgs:
+                    if not isinstance(img, dict):
+                        continue
+                    fname = str(img.get("filename") or "")
+                    pid = str(img.get("public_id") or "")
+                    if (
+                        safe in (fname, f"{stem}.png", f"{stem}.jpg", f"{stem}.jpeg", f"{stem}.webp")
+                        or stem in (fname, pid)
+                    ):
+                        cloud_url = img.get("cloud_url") or img.get("secure_url") or img.get("url")
+                        if cloud_url:
+                            return RedirectResponse(url=str(cloud_url))
+    except Exception:
+        pass
 
     raise HTTPException(status_code=404, detail="File not found.")
 from backend.db import delete_session_from_db, get_all_history, init_history_db, save_session_to_db

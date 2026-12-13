@@ -327,6 +327,7 @@ function renderGroups(data) {
 }
 
 function render(data) {
+  window.render = render;
   const s = data.summary;
   const removable = getRedundantDuplicateIds(data);
   let reclaimBytes = 0;
@@ -583,9 +584,12 @@ if (historyBtn) {
             msg.textContent = "Is session ka saved analysis nahi mila (naya upload/analyze karein).";
             return;
           }
-          if (typeof render === "function") {
-            render(savedAnalysis);
+          const renderFn = typeof render === "function" ? render : window.render;
+          if (typeof renderFn === "function") {
+            renderFn(savedAnalysis);
             msg.textContent = "Loaded saved analysis for session: " + sess.session_id;
+          } else {
+            msg.textContent = "Render function nahi mila.";
           }
         });
         card.appendChild(loadBtn);
