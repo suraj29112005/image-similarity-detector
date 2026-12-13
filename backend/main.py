@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import threading
 import uuid
@@ -240,12 +240,6 @@ def api_serve_file(session_id: str, stored_name: str) -> Response:
         return RedirectResponse(url=matched.cloud_url)
 
     raise HTTPException(status_code=404, detail="File not found.")
-@app.get("/api/history")
-def api_history(max_results: int = 100):
-    from backend.analyzer import list_cloudinary_history
-
-    clamped = max(1, min(max_results, 500))
-    return list_cloudinary_history(prefix="simimg_studio", max_results=clamped)
 from backend.db import get_all_history, init_history_db, save_session_to_db
 
 init_history_db()
@@ -255,4 +249,3 @@ init_history_db()
 def api_history(max_results: int = 100):
     clamped = max(1, min(max_results, 500))
     return get_all_history(max_results=clamped)
-
