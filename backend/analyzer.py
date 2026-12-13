@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import cloudinary
+import cloudinary.uploader
 import cv2
 import imagehash
 import numpy as np
@@ -88,6 +90,8 @@ class ImageRecord:
     phash_rotations: dict[int, int]
     dhash_int: int
     orb_descriptors: np.ndarray | None
+    cloud_url: str | None = None
+    cloud_public_id: str | None = None
 
     @property
     def pixel_area(self) -> int:
@@ -98,6 +102,8 @@ class ImageRecord:
             "image_id": self.image_id,
             "filename": self.filename,
             "url": f"/api/files/{session_id}/{self.stored_name}",
+            "cloud_url": self.cloud_url,
+            "cloud_public_id": self.cloud_public_id,
             "size_bytes": self.size_bytes,
             "width": self.width,
             "height": self.height,
@@ -156,6 +162,75 @@ def hash_to_int(h: imagehash.ImageHash) -> int:
 
 def hamming_to_similarity(dist: int) -> float:
     return round(max(0.0, min(100.0, (1.0 - dist / float(HASH_BITS)) * 100.0)), 2)
+
+
+def is_cloudinary_configured() -> bool:
+    return bool(
+        os.environ.get("CLOUDINARY_CLOUD_NAME")
+        and os.environ.get("CLOUDINARY_API_KEY")
+        and os.environ.get("CLOUDINARY_API_SECRET")
+    )
+
+
+def _configure_cloudinary() -> None:
+    cloudinary.config(
+        cloud_name=os.environ.get("CLOUDINARY_CLOUD_NAME"),
+        api_key=os.environ.get("CLOUDINARY_API_KEY"),
+        api_secret=os.environ.get("CLOUDINARY_API_SECRET"),
+        secure=True,
+    )
+
+
+def delete_from_cloudinary(session_id: str, rec: ImageRecord) -> None:
+    if not is_cloudinary_configured():
+        return
+    if not rec.cloud_url and not rec.cloud_public_id:
+        return
+    try:
+        _configure_cloudinary()
+        public_id = rec.cloud_public_id or f"simimg_studio/{session_id}/{rec.image_id}"
+        cloudinary.uploader.destroy(public_id, invalidate=True, resource_type="image")
+        rec.cloud_url = None
+        rec.cloud_public_id = None
+    except Exception:
+        pass
+
+
+def sync_clean_images_to_cloudinary(session: AnalysisSession) -> None:
+    if not is_cloudinary_configured() or not session.records:
+        return
+    try:
+        _configure_cloudinary()
+        report = session.last_report or analyze_session(
+            session, session.threshold, session.detect_rotations, session.enable_orb
+        )
+        keep_ids: set[str] = {img["image_id"] for img in report.get("unique_images", [])}
+        for key in ("exact_groups", "near_duplicate_groups", "similar_groups"):
+            for grp in report.get(key, []):
+                if grp.get("recommended_keep_id"):
+                    keep_ids.add(grp["recommended_keep_id"])
+
+        for rec in session.records:
+            if rec.image_id not in keep_ids or not rec.file_path.is_file():
+                continue
+            if rec.cloud_url:
+                continue
+            folder_path = f"simimg_studio/{session.session_id}"
+            res = cloudinary.uploader.upload(
+                str(rec.file_path),
+                folder=folder_path,
+                public_id=rec.image_id,
+                overwrite=True,
+                resource_type="image",
+            )
+            secure_url = res.get("secure_url")
+            if secure_url:
+                rec.cloud_url = str(secure_url)
+                rec.cloud_public_id = str(res.get("public_id") or f"{folder_path}/{rec.image_id}")
+
+        analyze_session(session, session.threshold, session.detect_rotations, session.enable_orb)
+    except Exception:
+        pass
 
 
 def compute_sharpness_score(rgb_img: Image.Image) -> float:
@@ -469,6 +544,7 @@ def analyze_session(
         "threshold": threshold,
         "detect_rotations": detect_rotations,
         "enable_orb": enable_orb,
+        "cloudinary_enabled": is_cloudinary_configured(),
     }
 
     report = {
@@ -619,7 +695,20 @@ def export_csv(report: dict[str, Any]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
-        ["category", "group_id", "similarity_pct", "filename", "resolution", "size_bytes", "sharpness", "format", "sha256", "phash", "recommended_keep"]
+        [
+            "category",
+            "group_id",
+            "similarity_pct",
+            "filename",
+            "resolution",
+            "size_bytes",
+            "sharpness",
+            "format",
+            "sha256",
+            "phash",
+            "cloud_url",
+            "recommended_keep",
+        ]
     )
     for key, label in [
         ("exact_groups", "exact_duplicate"),
@@ -630,10 +719,38 @@ def export_csv(report: dict[str, Any]) -> str:
             keep_id = grp.get("recommended_keep_id")
             for img in grp.get("images", []):
                 writer.writerow(
-                    [label, grp["group_id"], grp["similarity"], img["filename"], img["resolution"], img["size_bytes"], img["sharpness_score"], img["format"], img["sha256"], img["phash"], "yes" if img["image_id"] == keep_id else "no"]
+                    [
+                        label,
+                        grp["group_id"],
+                        grp["similarity"],
+                        img["filename"],
+                        img["resolution"],
+                        img["size_bytes"],
+                        img["sharpness_score"],
+                        img["format"],
+                        img["sha256"],
+                        img["phash"],
+                        img.get("cloud_url") or "",
+                        "yes" if img["image_id"] == keep_id else "no",
+                    ]
                 )
     for img in report.get("unique_images", []):
-        writer.writerow(["unique", "", "", img["filename"], img["resolution"], img["size_bytes"], img["sharpness_score"], img["format"], img["sha256"], img["phash"], "yes"])
+        writer.writerow(
+            [
+                "unique",
+                "",
+                "",
+                img["filename"],
+                img["resolution"],
+                img["size_bytes"],
+                img["sharpness_score"],
+                img["format"],
+                img["sha256"],
+                img["phash"],
+                img.get("cloud_url") or "",
+                "yes",
+            ]
+        )
     return buf.getvalue()
 
 

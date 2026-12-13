@@ -6,17 +6,21 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from dotenv import load_dotenv
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
+load_dotenv()
 
 from backend.analyzer import (
     AnalysisSession,
     RejectedFile,
     analyze_session,
     compare_pair,
+    delete_from_cloudinary,
     export_csv,
     export_json,
     generate_clean_zip,
@@ -24,6 +28,7 @@ from backend.analyzer import (
     generate_diff_heatmap_png,
     make_session_dir,
     process_uploaded_file,
+    sync_clean_images_to_cloudinary,
 )
 
 MAX_FILES = 1000
@@ -46,7 +51,7 @@ async def lifespan(app: FastAPI):
         SESSIONS.clear()
 
 
-app = FastAPI(title="Image Similarity & Duplicate Detection System", version="2.2.0", lifespan=lifespan)
+app = FastAPI(title="Image Similarity & Duplicate Detection System", version="2.3.2", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -69,6 +74,7 @@ def serve_index() -> FileResponse:
 
 @app.post("/api/analyze")
 async def api_analyze(
+    background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     threshold: float = Form(90.0, ge=50.0, le=100.0),
     detect_rotations: bool = Form(True),
@@ -108,7 +114,9 @@ async def api_analyze(
         elif rej:
             session.rejected.append(rej)
 
-    return analyze_session(session, threshold, detect_rotations, enable_orb)
+    report = analyze_session(session, threshold, detect_rotations, enable_orb)
+    background_tasks.add_task(sync_clean_images_to_cloudinary, session)
+    return report
 
 
 @app.post("/api/rethreshold")
@@ -123,24 +131,26 @@ def api_rethreshold(
 
 
 @app.delete("/api/sessions/{session_id}/images/{image_id}")
-def api_delete_image(session_id: str, image_id: str) -> dict:
+def api_delete_image(session_id: str, image_id: str, background_tasks: BackgroundTasks) -> dict:
     session = _get_session(session_id)
     target = next((r for r in session.records if r.image_id == image_id), None)
     if not target:
         raise HTTPException(status_code=404, detail="Image not found.")
     session.records = [r for r in session.records if r.image_id != image_id]
     target.file_path.unlink(missing_ok=True)
+    background_tasks.add_task(delete_from_cloudinary, session_id, target)
     return analyze_session(session, session.threshold, session.detect_rotations, session.enable_orb)
 
 
 @app.post("/api/sessions/{session_id}/bulk-delete")
-def api_bulk_delete(session_id: str, payload: BulkDeleteRequest) -> dict:
+def api_bulk_delete(session_id: str, payload: BulkDeleteRequest, background_tasks: BackgroundTasks) -> dict:
     session = _get_session(session_id)
     ids_to_remove = set(payload.image_ids)
     kept = []
     for rec in session.records:
         if rec.image_id in ids_to_remove:
             rec.file_path.unlink(missing_ok=True)
+            background_tasks.add_task(delete_from_cloudinary, session_id, rec)
         else:
             kept.append(rec)
     session.records = kept
@@ -210,10 +220,18 @@ def api_export(session_id: str = Query(...), fmt: Literal["json", "csv"] = Query
 
 
 @app.get("/api/files/{session_id}/{stored_name}")
-def api_serve_file(session_id: str, stored_name: str) -> FileResponse:
+def api_serve_file(session_id: str, stored_name: str) -> Response:
     session = _get_session(session_id)
     safe = Path(stored_name).name
     target = (session.temp_dir / safe).resolve()
-    if safe != stored_name or not str(target).startswith(str(session.temp_dir.resolve())) or not target.is_file():
+    if safe != stored_name or not str(target).startswith(str(session.temp_dir.resolve())):
         raise HTTPException(status_code=404, detail="File not found.")
-    return FileResponse(target)
+    if target.is_file():
+        return FileResponse(target)
+
+    stem = Path(safe).stem
+    matched = next((r for r in session.records if r.image_id == stem and r.cloud_url), None)
+    if matched and matched.cloud_url:
+        return RedirectResponse(url=matched.cloud_url)
+
+    raise HTTPException(status_code=404, detail="File not found.")

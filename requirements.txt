@@ -5,3 +5,4 @@ Pillow
 imagehash
 numpy
 opencv-python-headless
+python-dotenv
