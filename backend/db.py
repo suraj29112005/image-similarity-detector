@@ -225,3 +225,16 @@ def get_all_history(
         "sessions": sessions,
         "total_images": total_images,
     }
+
+def delete_session_from_db(
+    session_id: str,
+    db_path: Path = DEFAULT_DB_PATH,
+) -> bool:
+    init_history_db(db_path)
+    with _get_conn(db_path) as conn:
+        cur = conn.execute(
+            "DELETE FROM sessions_history WHERE session_id = ?",
+            (session_id,),
+        )
+        conn.commit()
+        return cur.rowcount > 0

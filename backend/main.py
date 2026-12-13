@@ -251,7 +251,7 @@ def api_serve_file(session_id: str, stored_name: str) -> Response:
         return RedirectResponse(url=matched.cloud_url)
 
     raise HTTPException(status_code=404, detail="File not found.")
-from backend.db import get_all_history, init_history_db, save_session_to_db
+from backend.db import delete_session_from_db, get_all_history, init_history_db, save_session_to_db
 
 init_history_db()
 
@@ -260,3 +260,10 @@ init_history_db()
 def api_history(max_results: int = 100):
     clamped = max(1, min(max_results, 500))
     return get_all_history(max_results=clamped)
+
+@app.delete("/api/history/{session_id}")
+def api_delete_history(session_id: str):
+    deleted = delete_session_from_db(session_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Session not found in history.")
+    return {"deleted": True, "session_id": session_id}

@@ -590,6 +590,28 @@ if (historyBtn) {
         });
         card.appendChild(loadBtn);
 
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.textContent = "Delete";
+        delBtn.style.marginBottom = "8px";
+        delBtn.addEventListener("click", async () => {
+          delBtn.disabled = true;
+          try {
+            const resp = await fetch(`/api/history/${encodeURIComponent(sess.session_id)}`, {
+              method: "DELETE",
+            });
+            if (!resp.ok) {
+              throw new Error("Delete failed");
+            }
+            card.remove();
+            msg.textContent = "Deleted session from history: " + sess.session_id;
+          } catch (err) {
+            delBtn.disabled = false;
+            msg.textContent = "History delete nahi ho paya.";
+          }
+        });
+        card.appendChild(delBtn);
+
         const row = document.createElement("div");
         row.style.display = "flex";
         row.style.flexWrap = "wrap";
