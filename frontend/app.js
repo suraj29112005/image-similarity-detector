@@ -523,3 +523,84 @@ async function loadCloudinaryHistory() {
 if (historyBtn) {
   historyBtn.addEventListener("click", loadCloudinaryHistory);
 }
+(function initPastHistory() {
+  const btn = document.getElementById("loadHistoryBtn");
+  const msg = document.getElementById("pastHistoryMsg");
+  const grid = document.getElementById("pastHistoryGrid");
+  if (!btn || !msg || !grid) return;
+
+  btn.addEventListener("click", async () => {
+    msg.textContent = "Loading past history...";
+    grid.innerHTML = "";
+
+    try {
+      const resp = await fetch("/api/history?max_results=100");
+      const data = await resp.json();
+
+      if (!resp.ok) {
+        msg.textContent = data.detail || "Failed to load history.";
+        return;
+      }
+
+      if (data.sync_error) {
+        msg.textContent = "Cloudinary sync warning: " + data.sync_error;
+      }
+
+      if (!data.sessions || data.sessions.length === 0) {
+        msg.textContent = "Koi purani history nahi mili.";
+        return;
+      }
+
+      msg.textContent =
+        "Total images: " +
+        data.total_images +
+        " across " +
+        data.sessions.length +
+        " session(s).";
+
+      data.sessions.forEach((sess) => {
+        const card = document.createElement("div");
+        card.style.border = "1px solid #555";
+        card.style.borderRadius = "8px";
+        card.style.padding = "10px";
+        card.style.marginBottom = "12px";
+
+        const title = document.createElement("div");
+        title.textContent =
+          "Session: " + sess.session_id + " (" + sess.image_count + " images)";
+        title.style.fontWeight = "600";
+        title.style.marginBottom = "8px";
+        card.appendChild(title);
+
+        const row = document.createElement("div");
+        row.style.display = "flex";
+        row.style.flexWrap = "wrap";
+        row.style.gap = "8px";
+
+        (sess.images || []).forEach((img) => {
+          if (!img.cloud_url) return;
+          const link = document.createElement("a");
+          link.href = img.cloud_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+
+          const thumb = document.createElement("img");
+          thumb.src = img.cloud_url;
+          thumb.alt = img.filename || "image";
+          thumb.style.width = "84px";
+          thumb.style.height = "84px";
+          thumb.style.objectFit = "cover";
+          thumb.style.borderRadius = "6px";
+
+          link.appendChild(thumb);
+          row.appendChild(link);
+        });
+
+        card.appendChild(row);
+        grid.appendChild(card);
+      });
+    } catch (err) {
+      msg.textContent = "Error: " + err.message;
+    }
+  });
+})();

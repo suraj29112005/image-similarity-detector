@@ -246,4 +246,13 @@ def api_history(max_results: int = 100):
 
     clamped = max(1, min(max_results, 500))
     return list_cloudinary_history(prefix="simimg_studio", max_results=clamped)
+from backend.db import get_all_history, init_history_db, save_session_to_db
+
+init_history_db()
+
+
+@app.get("/api/history")
+def api_history(max_results: int = 100):
+    clamped = max(1, min(max_results, 500))
+    return get_all_history(max_results=clamped)
 

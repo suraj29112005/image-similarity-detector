@@ -167,13 +167,11 @@
 
   <div id="toast" class="toast" hidden></div>
   <script src="/static/app.js"></script>
-  <button id="historyBtn" type="button" class="btn btn-secondary">Past History</button>
-
-<section id="historyPanel" class="history-panel" style="display: none; margin-top: 16px;">
-  <h3>Saved Cloudinary History</h3>
-  <div id="historyStatus" class="status-text"></div>
-  <div id="historyList" class="history-list"></div>
-</section>
+<div id="pastHistoryBox" style="margin-top: 20px;">
+  <button id="loadHistoryBtn" type="button">Past History</button>
+  <p id="pastHistoryMsg"></p>
+  <div id="pastHistoryGrid"></div>
+</div>
 
 </body>
 </html>
