@@ -78,7 +78,7 @@ def save_session_to_db(
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
             """,
-            (session_id, created_at, now, json.dumps(payload)),
+            (session_id, created_at, now, json.dumps(payload, default=str)),
         )
         conn.commit()
 
@@ -215,6 +215,7 @@ def get_all_history(
                 "updated_at": r["updated_at"],
                 "image_count": len(imgs),
                 "images": imgs,
+                "extra": data.get("extra", {}),
             }
         )
 
