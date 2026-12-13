@@ -438,3 +438,88 @@ el("compare-btn").onclick = runCompare;
 el("btn-zip").onclick = () => (window.location.href = `/api/download-clean-zip?session_id=${encodeURIComponent(sessionId)}`);
 el("btn-json").onclick = () => (window.location.href = `/api/export?session_id=${sessionId}&fmt=json`);
 el("btn-csv").onclick = () => (window.location.href = `/api/export?session_id=${sessionId}&fmt=csv`);
+const historyBtn = document.getElementById("historyBtn");
+const historyPanel = document.getElementById("historyPanel");
+const historyStatus = document.getElementById("historyStatus");
+const historyList = document.getElementById("historyList");
+
+async function loadCloudinaryHistory() {
+  if (!historyPanel || !historyStatus || !historyList) return;
+  historyPanel.style.display = "block";
+  historyStatus.textContent = "Loading saved history from Cloudinary...";
+  historyList.innerHTML = "";
+
+  try {
+    const res = await fetch("/api/history?max_results=100");
+    const data = await res.json();
+
+    if (!res.ok) {
+      historyStatus.textContent = data.detail || "Failed to load history.";
+      return;
+    }
+
+    if (!data.cloudinary_enabled) {
+      historyStatus.textContent = "Cloudinary is not enabled on this server.";
+      return;
+    }
+
+    if (data.error) {
+      historyStatus.textContent = `Cloudinary error: ${data.error}`;
+      return;
+    }
+
+    if (!data.sessions || data.sessions.length === 0) {
+      historyStatus.textContent = "No saved images found in Cloudinary (simimg_studio).";
+      return;
+    }
+
+    historyStatus.textContent = `Total saved images: ${data.total_images} across ${data.sessions.length} session(s).`;
+
+    data.sessions.forEach((sess) => {
+      const card = document.createElement("div");
+      card.className = "history-session-card";
+      card.style.border = "1px solid #444";
+      card.style.padding = "10px";
+      card.style.marginBottom = "12px";
+      card.style.borderRadius = "8px";
+
+      const title = document.createElement("div");
+      title.innerHTML = `<strong>Session:</strong> ${sess.session_id} (${sess.image_count} image(s))`;
+      title.style.marginBottom = "8px";
+      card.appendChild(title);
+
+      const grid = document.createElement("div");
+      grid.style.display = "flex";
+      grid.style.flexWrap = "wrap";
+      grid.style.gap = "8px";
+
+      sess.images.forEach((img) => {
+        const thumbWrap = document.createElement("a");
+        thumbWrap.href = img.cloud_url;
+        thumbWrap.target = "_blank";
+        thumbWrap.rel = "noopener noreferrer";
+        thumbWrap.title = `${img.filename} (${img.width || "?"}x${img.height || "?"})`;
+
+        const thumb = document.createElement("img");
+        thumb.src = img.cloud_url;
+        thumb.alt = img.filename;
+        thumb.style.width = "84px";
+        thumb.style.height = "84px";
+        thumb.style.objectFit = "cover";
+        thumb.style.borderRadius = "6px";
+
+        thumbWrap.appendChild(thumb);
+        grid.appendChild(thumbWrap);
+      });
+
+      card.appendChild(grid);
+      historyList.appendChild(card);
+    });
+  } catch (err) {
+    historyStatus.textContent = `Network error: ${err.message}`;
+  }
+}
+
+if (historyBtn) {
+  historyBtn.addEventListener("click", loadCloudinaryHistory);
+}

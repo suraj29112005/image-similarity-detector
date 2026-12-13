@@ -12,6 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from fastapi import Query
+from backend.analyzer import list_cloudinary_history
+
+
+@app.get("/api/history")
+def api_history(max_results: int = Query(default=100, ge=1, le=500)):
+    return list_cloudinary_history(prefix="simimg_studio", max_results=max_results)
+
 
 load_dotenv()
 

@@ -762,3 +762,55 @@ def make_session_dir() -> Path:
     base = Path(os.environ.get("IMAGE_SIMILARITY_TMP_DIR", tempfile.gettempdir()))
     base.mkdir(parents=True, exist_ok=True)
     return Path(tempfile.mkdtemp(prefix="img_sim_", dir=str(base)))
+def list_cloudinary_history(prefix: str = "simimg_studio", max_results: int = 100) -> dict:
+    if not is_cloudinary_enabled():
+        return {"cloudinary_enabled": False, "sessions": [], "total_images": 0}
+
+    import cloudinary.api
+
+    try:
+        res = cloudinary.api.resources(
+            type="upload",
+            prefix=prefix,
+            max_results=max_results,
+        )
+    except Exception as exc:
+        return {
+            "cloudinary_enabled": True,
+            "error": str(exc),
+            "sessions": [],
+            "total_images": 0,
+        }
+
+    grouped: dict[str, list[dict]] = {}
+    for item in res.get("resources", []):
+        public_id = item.get("public_id", "")
+        parts = public_id.split("/")
+        session_id = parts[1] if len(parts) >= 3 else "misc"
+        filename = parts[-1] if parts else public_id
+
+        grouped.setdefault(session_id, []).append({
+            "public_id": public_id,
+            "filename": filename,
+            "cloud_url": item.get("secure_url"),
+            "format": item.get("format"),
+            "width": item.get("width"),
+            "height": item.get("height"),
+            "bytes": item.get("bytes"),
+            "created_at": item.get("created_at"),
+        })
+
+    sessions = [
+        {
+            "session_id": sid,
+            "image_count": len(imgs),
+            "images": imgs,
+        }
+        for sid, imgs in grouped.items()
+    ]
+
+    return {
+        "cloudinary_enabled": True,
+        "sessions": sessions,
+        "total_images": len(res.get("resources", [])),
+    }
