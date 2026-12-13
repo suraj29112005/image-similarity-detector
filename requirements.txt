@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+python-multipart
+Pillow
+imagehash
+numpy
+opencv-python-headless

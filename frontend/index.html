@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SimImg Studio — Image Similarity & Duplicate Detection</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="13" height="13" rx="2.5"></rect>
+          <path d="M8 21h10a3 3 0 0 0 3-3V8"></path>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <path d="m16 12-3-3-4 4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>SimImg Studio</h1>
+        <p class="subtitle">AI-Ready Image Similarity & Duplicate Detection</p>
+      </div>
+    </div>
+
+    <div class="actions">
+      <div id="export-bar" class="actions" hidden>
+        <button id="btn-autoclean" class="btn danger-solid" type="button" hidden>Auto-Clean Duplicates</button>
+        <button id="btn-zip" class="btn primary" type="button">Download Clean ZIP</button>
+        <button id="btn-json" class="btn secondary" type="button">Export JSON</button>
+        <button id="btn-csv" class="btn secondary" type="button">Export CSV</button>
+      </div>
+      <button id="theme-toggle" class="btn icon-btn" type="button" title="Toggle Dark/Light Theme">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-banner">
+      <span class="hero-kicker">Perceptual Vision Engine</span>
+      <h2>Find Exact, Rotated, & Visually Similar Images in Seconds</h2>
+      <p>Powered by SHA-256 hashing, BK-Tree rotation-aware 64-bit pHash, OpenCV ORB matching, sharpness scoring, and pixel diff heatmaps.</p>
+      <div class="feature-pills">
+        <span>SHA-256 Exact</span>
+        <span>64-bit pHash + dHash</span>
+        <span>90°/180°/270° Rotation</span>
+        <span>ORB + Diff Heatmap</span>
+        <span>Sharpness + Clean ZIP</span>
+      </div>
+    </section>
+
+    <section class="card upload-studio">
+      <div class="section-head">
+        <h2>1. Upload Collection & Configure Engine</h2>
+        <span class="pill-info">JPG • PNG • WEBP • Max 25 MB</span>
+      </div>
+
+      <form id="upload-form">
+        <div class="studio-grid">
+          <div class="studio-left">
+            <div id="drop-zone" class="drop-zone" tabindex="0">
+              <input id="file-input" type="file" accept=".jpg,.jpeg,.png,.webp" multiple hidden />
+              <input id="folder-input" type="file" webkitdirectory directory multiple hidden />
+              <div class="drop-icon">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <p class="drop-title">
+                Drop images here, <button id="browse-btn" class="link-btn" type="button">browse files</button>, or <button id="folder-btn" class="link-btn" type="button">select folder</button>
+              </p>
+              <small class="muted">Select multiple photos or an entire folder to detect duplicates, edits, and blur</small>
+            </div>
+
+            <div class="meta-row">
+              <span id="file-count" class="count-pill">0 images selected</span>
+              <span id="status-text" class="muted"></span>
+            </div>
+            <div id="progress-wrap" class="progress-wrap" hidden><div id="progress-bar" class="progress-bar"></div></div>
+          </div>
+
+          <div class="studio-right">
+            <div class="slider-box">
+              <div class="slider-header">
+                <label for="threshold">Similarity Threshold</label>
+                <strong id="threshold-val" class="threshold-badge">90%</strong>
+              </div>
+              <input id="threshold" type="range" min="50" max="100" value="90" />
+              <div class="chips">
+                <button type="button" class="chip" data-val="95">95% Strict</button>
+                <button type="button" class="chip active" data-val="90">90% Similar</button>
+                <button type="button" class="chip" data-val="75">75% Loose</button>
+              </div>
+            </div>
+
+            <div class="toggles">
+              <label class="toggle-pill"><input id="opt-rotations" type="checkbox" checked /> Detect Rotated (90°/180°/270°)</label>
+              <label class="toggle-pill"><input id="opt-orb" type="checkbox" /> Enable ORB (Cropped / Watermarked)</label>
+            </div>
+
+            <div class="actions studio-cta">
+              <button id="analyze-btn" class="btn primary lg full-w" type="submit" disabled>Analyze Collection</button>
+              <button id="rethreshold-btn" class="btn secondary lg full-w" type="button" hidden>Re-apply Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="upload-preview-grid" class="upload-preview-grid" hidden></div>
+      </form>
+      <div id="error-box" class="error-box" hidden></div>
+    </section>
+
+    <section id="dashboard" class="card" hidden>
+      <div class="section-head">
+        <h2>2. Analytics Dashboard</h2>
+        <span id="reclaim-badge" class="pill-success" hidden></span>
+      </div>
+      <div id="stats-grid" class="stats-grid"></div>
+      <div id="rejected-list" class="warn-box" hidden></div>
+    </section>
+
+    <section id="groups" class="card" hidden>
+      <div class="section-head">
+        <h2>3. Grouped Results</h2>
+        <input id="search-input" class="search-input" type="search" placeholder="Search by filename..." />
+      </div>
+      <div id="filter-tabs" class="filter-tabs">
+        <button type="button" class="tab active" data-tab="all">All</button>
+        <button type="button" class="tab" data-tab="uploaded">All Uploaded</button>
+        <button type="button" class="tab" data-tab="exact">Exact Duplicates</button>
+        <button type="button" class="tab" data-tab="near">Near Duplicates</button>
+        <button type="button" class="tab" data-tab="similar">Similar</button>
+        <button type="button" class="tab" data-tab="unique">Unique</button>
+      </div>
+      <div id="groups-content"></div>
+    </section>
+
+    <section id="compare" class="card" hidden>
+      <div class="section-head">
+        <h2>4. Visual Comparison Studio</h2>
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" data-mode="side">Side-by-Side</button>
+          <button type="button" class="mode-btn" data-mode="slider">Split Slider</button>
+          <button type="button" class="mode-btn" data-mode="heatmap">Diff Heatmap</button>
+        </div>
+      </div>
+      <div class="compare-controls">
+        <select id="sel-a"></select>
+        <select id="sel-b"></select>
+        <button id="compare-btn" class="btn primary" type="button">Compare Pair</button>
+      </div>
+      <div id="compare-output"></div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <div class="lightbox-card">
+      <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close">✕</button>
+      <img id="lightbox-img" src="" alt="" />
+      <div id="lightbox-meta" class="lightbox-meta"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
