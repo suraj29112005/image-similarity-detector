@@ -175,7 +175,12 @@ def sync_cloudinary_to_db(
             }
         )
 
+    with _get_conn(db_path) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS deleted_sessions (session_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL)")
+        deleted_ids = {r[0] for r in conn.execute("SELECT session_id FROM deleted_sessions").fetchall()}
     for sid, imgs in grouped.items():
+        if sid in deleted_ids:
+            continue
         save_session_to_db(sid, imgs, extra={"source": "cloudinary"}, db_path=db_path)
 
     return {
@@ -226,15 +231,56 @@ def get_all_history(
         "total_images": total_images,
     }
 
+def _delete_session_cloudinary_assets(session_id: str, images: list[dict[str, Any]]) -> None:
+    if not _configure_cloudinary_from_env():
+        return
+    try:
+        import cloudinary.uploader
+        public_ids: list[str] = []
+        for img in images:
+            if not isinstance(img, dict):
+                continue
+            pid = img.get("public_id")
+            if pid:
+                public_ids.append(str(pid))
+        for pid in public_ids:
+            try:
+                cloudinary.uploader.destroy(pid, invalidate=True, resource_type="image")
+            except Exception:
+                pass
+        try:
+            import cloudinary.api
+            cloudinary.api.delete_resources_by_prefix(f"simimg_studio/{session_id}/", resource_type="image")
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
 def delete_session_from_db(
     session_id: str,
     db_path: Path = DEFAULT_DB_PATH,
 ) -> bool:
     init_history_db(db_path)
+    images_to_clean: list[dict[str, Any]] = []
     with _get_conn(db_path) as conn:
-        cur = conn.execute(
-            "DELETE FROM sessions_history WHERE session_id = ?",
-            (session_id,),
+        conn.execute("CREATE TABLE IF NOT EXISTS deleted_sessions (session_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL)")
+        row = conn.execute("SELECT payload_json FROM sessions_history WHERE session_id = ?", (session_id,)).fetchone()
+        if row:
+            try:
+                import json
+                payload = json.loads(row[0]) if isinstance(row[0], str) else {}
+                if isinstance(payload, dict) and isinstance(payload.get("images"), list):
+                    images_to_clean = payload["images"]
+            except Exception:
+                pass
+        cur = conn.execute("DELETE FROM sessions_history WHERE session_id = ?", (session_id,))
+        conn.execute(
+            "INSERT OR REPLACE INTO deleted_sessions (session_id, deleted_at) VALUES (?, ?)",
+            (session_id, datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()
-        return cur.rowcount > 0
+        deleted = cur.rowcount > 0
+    if deleted:
+        _delete_session_cloudinary_assets(session_id, images_to_clean)
+    return deleted
