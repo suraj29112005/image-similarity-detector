@@ -44,18 +44,31 @@ def save_session_to_db(
 ) -> None:
     init_history_db(db_path)
     now = datetime.now(timezone.utc).isoformat()
-    payload = {
-        "session_id": session_id,
-        "image_count": len(images),
-        "images": images,
-        "extra": extra or {},
-    }
     with _get_conn(db_path) as conn:
         row = conn.execute(
-            "SELECT created_at FROM sessions_history WHERE session_id = ?",
+            "SELECT created_at, payload_json FROM sessions_history WHERE session_id = ?",
             (session_id,),
         ).fetchone()
         created_at = row["created_at"] if row else now
+        existing_extra: dict[str, Any] = {}
+        existing_images: list[dict[str, Any]] = []
+        if row and row["payload_json"]:
+            try:
+                old_payload = json.loads(row["payload_json"])
+                if isinstance(old_payload.get("extra"), dict):
+                    existing_extra = old_payload["extra"]
+                if isinstance(old_payload.get("images"), list):
+                    existing_images = old_payload["images"]
+            except Exception:
+                pass
+        merged_extra = {**existing_extra, **(extra or {})}
+        final_images = images if images else existing_images
+        payload = {
+            "session_id": session_id,
+            "image_count": len(final_images),
+            "images": final_images,
+            "extra": merged_extra,
+        }
 
         conn.execute(
             """

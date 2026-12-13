@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import threading
 import uuid
@@ -120,6 +120,17 @@ async def api_analyze(
             session.rejected.append(rej)
 
     report = analyze_session(session, threshold, detect_rotations, enable_orb)
+    saved_imgs = [
+        {
+            "filename": r.filename,
+            "width": getattr(r, "width", None),
+            "height": getattr(r, "height", None),
+            "format": getattr(r, "fmt", None),
+            "bytes": getattr(r, "size_bytes", None),
+        }
+        for r in session.records
+    ]
+    save_session_to_db(session_id, saved_imgs, extra={"analysis": report})
     background_tasks.add_task(sync_clean_images_to_cloudinary, session)
     return report
 

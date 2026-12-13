@@ -572,6 +572,24 @@ if (historyBtn) {
         title.style.marginBottom = "8px";
         card.appendChild(title);
 
+        const loadBtn = document.createElement("button");
+        loadBtn.type = "button";
+        loadBtn.textContent = "Load Analysis";
+        loadBtn.style.marginBottom = "8px";
+        loadBtn.style.marginRight = "8px";
+        loadBtn.addEventListener("click", () => {
+          const savedAnalysis = sess.extra && sess.extra.analysis;
+          if (!savedAnalysis) {
+            msg.textContent = "Is session ka saved analysis nahi mila (naya upload/analyze karein).";
+            return;
+          }
+          if (typeof render === "function") {
+            render(savedAnalysis);
+            msg.textContent = "Loaded saved analysis for session: " + sess.session_id;
+          }
+        });
+        card.appendChild(loadBtn);
+
         const row = document.createElement("div");
         row.style.display = "flex";
         row.style.flexWrap = "wrap";
